@@ -26,7 +26,7 @@ public class FirelightHoverboard {
     public static final DeferredHolder<EntityType<?>, EntityType<HoverboardEntity>> HOVERBOARD =
             ENTITIES.register("hoverboard", () ->
                     EntityType.Builder.<HoverboardEntity>of(HoverboardEntity::new, MobCategory.MISC)
-                            .sized(1.3f, 0.25f)
+                            .sized(1.8f, 0.25f)
                             .clientTrackingRange(8)
                             .updateInterval(1)
                             .build("hoverboard"));

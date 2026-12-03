@@ -1,5 +1,9 @@
 package com.firelight.hoverboard;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.util.Mth;
@@ -13,10 +17,12 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
 
 public class HoverboardEntity extends Entity {
     // --- Tuning ---
@@ -26,6 +32,17 @@ public class HoverboardEntity extends Entity {
     private static final float STANCE_OFFSET = 90.0f; // body turn relative to travel; use -90 for the other foot forward
     private static final double DECK_TOP = 0.25;      // height of the deck surface above the entity origin
     private static final double PLAYER_VEHICLE_ATTACH = 0.6; // vanilla player vehicle attachment height
+
+    // Firelight green
+    private static final DustParticleOptions GREEN = new DustParticleOptions(new Vector3f(0.45f, 1.0f, 0.2f), 1.1f);
+
+    // Client-only visuals
+    private static final DustParticleOptions STREAK = new DustParticleOptions(new Vector3f(0.5f, 1.0f, 0.25f), 0.7f);
+    private static final DustParticleOptions FLARE = new DustParticleOptions(new Vector3f(0.6f, 1.0f, 0.3f), 2.0f);
+    public float fanAngle, fanAnglePrev;
+    public float bank, bankPrev, pitch, pitchPrev; // degrees, used by the renderer
+    private double lastX, lastY, lastZ;
+    private float lastYaw;
 
     public HoverboardEntity(EntityType<?> type, Level level) {
         super(type, level);
@@ -56,6 +73,9 @@ public class HoverboardEntity extends Entity {
     // Keep the rider's body turned sideways to the direction of travel (surf stance).
     private void orientRider(Entity passenger) {
         passenger.setYBodyRot(this.getYRot() + STANCE_OFFSET);
+        if (passenger instanceof LivingEntity living) {
+            living.yBodyRotO = this.yRotO + STANCE_OFFSET; // keeps the turn smooth between ticks
+        }
     }
 
     @Override
@@ -101,6 +121,8 @@ public class HoverboardEntity extends Entity {
     public void tick() {
         super.tick();
 
+        if (level().isClientSide) clientEffects();
+
         // Only one side simulates: the riding player's client, or the server when nobody rides.
         if (!isControlledByLocalInstance()) return;
 
@@ -135,5 +157,88 @@ public class HoverboardEntity extends Entity {
 
         setDeltaMovement(vx, vy, vz);
         move(MoverType.SELF, getDeltaMovement());
+    }
+
+    /** Fan spin, banking, light streak, rear flare, foot flames, glow, sparks and dust. Runs on every client that can see the board. */
+    private void clientEffects() {
+        if (tickCount <= 1) { lastX = getX(); lastY = getY(); lastZ = getZ(); lastYaw = getYRot(); }
+        double dy = getY() - lastY;
+        double speed = Math.min(2.0, Math.hypot(getX() - lastX, getZ() - lastZ));
+        float yawDelta = Mth.wrapDegrees(getYRot() - lastYaw);
+        double prevX = lastX, prevZ = lastZ;
+        lastX = getX(); lastY = getY(); lastZ = getZ(); lastYaw = getYRot();
+
+        fanAnglePrev = fanAngle;
+        fanAngle += 0.35f + (float) speed * 2.5f;
+
+        // Bank into turns and pitch with vertical movement (flip a sign if it leans the wrong way)
+        bankPrev = bank;
+        pitchPrev = pitch;
+        float targetBank = Mth.clamp(yawDelta * 1.2f, -18f, 18f) * (float) Math.min(1.0, speed * 3.0);
+        bank += (targetBank - bank) * 0.25f;
+        float targetPitch = Mth.clamp((float) (-dy * 60.0), -15f, 15f);
+        pitch += (targetPitch - pitch) * 0.2f;
+
+        float yaw = getYRot() * Mth.DEG_TO_RAD;
+        double fx = -Mth.sin(yaw), fz = Mth.cos(yaw); // forward
+        var r = this.random;
+        final double rear = 1.0;
+        double rx = getX() - fx * rear, rz = getZ() - fz * rear, ry = getY() + 0.2;
+
+        // Long thin light streak from the rear, drawn as a continuous line between ticks
+        if (speed > 0.1) {
+            double sx = prevX - fx * rear, sz = prevZ - fz * rear;
+            int steps = Math.min(16, Math.max(1, (int) (Math.hypot(rx - sx, rz - sz) / 0.12)));
+            for (int i = 0; i < steps; i++) {
+                double t = (i + 1.0) / steps;
+                level().addParticle(STREAK, sx + (rx - sx) * t, ry, sz + (rz - sz) * t, 0, 0, 0);
+            }
+            // Bright flare at the tail
+            level().addParticle(FLARE, rx, ry, rz, -fx * 0.05, 0.0, -fz * 0.05);
+        } else if ((tickCount & 3) == 0) {
+            level().addParticle(STREAK, rx, ry, rz, -fx * 0.02, 0.01, -fz * 0.02);
+        }
+
+        // Green flames licking up around the rider's feet
+        if (r.nextInt(2) == 0) {
+            for (int side = -1; side <= 1; side += 2) {
+                level().addParticle(GREEN,
+                        getX() + fx * 0.4 * side + (r.nextDouble() - 0.5) * 0.25,
+                        getY() + 0.3,
+                        getZ() + fz * 0.4 * side + (r.nextDouble() - 0.5) * 0.25,
+                        0, 0.06 + r.nextDouble() * 0.05, 0);
+            }
+        }
+
+        // Hover glow dripping down under the board
+        if ((tickCount & 1) == 0) {
+            level().addParticle(GREEN,
+                    getX() + (r.nextDouble() - 0.5) * 1.0, getY() + 0.05, getZ() + (r.nextDouble() - 0.5) * 1.0,
+                    0, -0.04, 0);
+        }
+
+        // Crackling sparks at speed
+        if (speed > 0.45 && r.nextInt(2) == 0) {
+            level().addParticle(ParticleTypes.ELECTRIC_SPARK, rx, ry, rz,
+                    -fx * 0.2 + (r.nextDouble() - 0.5) * 0.2, 0.05, -fz * 0.2 + (r.nextDouble() - 0.5) * 0.2);
+        }
+
+        // Dust (or spray over water) kicked up from the ground below
+        if ((tickCount & 1) == 0) {
+            double g = groundY();
+            if (!Double.isNaN(g) && getY() - g < 2.0) {
+                BlockState st = level().getBlockState(BlockPos.containing(getX(), g - 0.1, getZ()));
+                int n = 1 + (int) (speed * 5);
+                for (int i = 0; i < n; i++) {
+                    double px = getX() + (r.nextDouble() - 0.5) * 0.9, pz = getZ() + (r.nextDouble() - 0.5) * 0.9;
+                    if (!st.getFluidState().isEmpty()) {
+                        level().addParticle(ParticleTypes.SPLASH, px, g + 0.05, pz, 0, 0.1, 0);
+                    } else if (!st.isAir()) {
+                        level().addParticle(new BlockParticleOption(ParticleTypes.BLOCK, st),
+                                px, g + 0.05, pz, 0, 0.05 + speed * 0.1, 0);
+                    }
+                }
+            }
+        }
     }
 }

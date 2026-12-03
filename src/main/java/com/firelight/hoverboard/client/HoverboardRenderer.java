@@ -10,6 +10,7 @@ import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 
 public class HoverboardRenderer extends EntityRenderer<HoverboardEntity> {
     private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(
@@ -20,7 +21,7 @@ public class HoverboardRenderer extends EntityRenderer<HoverboardEntity> {
     public HoverboardRenderer(EntityRendererProvider.Context ctx) {
         super(ctx);
         this.model = new HoverboardModel(ctx.bakeLayer(HoverboardModel.LAYER));
-        this.shadowRadius = 0.4f;
+        this.shadowRadius = 0.5f;
     }
 
     @Override
@@ -29,7 +30,10 @@ public class HoverboardRenderer extends EntityRenderer<HoverboardEntity> {
         pose.pushPose();
         pose.translate(0.0, 0.25, 0.0); // model origin = top of the deck
         pose.mulPose(Axis.YP.rotationDegrees(180.0f - entityYaw));
+        pose.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(partialTick, entity.bankPrev, entity.bank)));
+        pose.mulPose(Axis.XP.rotationDegrees(Mth.lerp(partialTick, entity.pitchPrev, entity.pitch)));
         pose.scale(-1.0f, -1.0f, 1.0f);
+        model.setupAnim(entity, 0f, 0f, entity.tickCount + partialTick, 0f, 0f);
         VertexConsumer vc = buffers.getBuffer(model.renderType(TEXTURE));
         model.renderToBuffer(pose, vc, light, OverlayTexture.NO_OVERLAY, -1);
         pose.popPose();
