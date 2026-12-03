@@ -1,0 +1,19 @@
+{
+  "type": "hextale:infusion",
+  "center": {
+    "item": "hextale:hextech_gemstone"
+  },
+  "pedestals": [
+    { "tag": "c:ingots/hexsteel" },
+    { "tag": "c:ingots/hexsteel" },
+    { "item": "hextale:brass_pipe" },
+    { "item": "hextale:brass_pipe" },
+    { "item": "minecraft:phantom_membrane" },
+    { "item": "minecraft:phantom_membrane" }
+  ],
+  "essences": {
+    "air": 32,
+    "life": 16
+  },
+  "result": "firelight_hoverboard:hoverboard"
+}

@@ -1,6 +1,9 @@
 package com.firelight.hoverboard;
 
+import com.mojang.serialization.Codec;
+import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
@@ -22,6 +25,17 @@ public class FirelightHoverboard {
             DeferredRegister.create(Registries.ENTITY_TYPE, MODID);
     public static final DeferredRegister<Item> ITEMS =
             DeferredRegister.create(Registries.ITEM, MODID);
+    public static final DeferredRegister.DataComponents COMPONENTS =
+            DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, MODID);
+    /** mB of air essence in the board's tanks (lift). */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> AIR =
+            COMPONENTS.registerComponentType("air", b -> b
+                    .persistent(Codec.intRange(0, 100000)).networkSynchronized(ByteBufCodecs.VAR_INT));
+    /** mB of life essence in the board's tanks (thrust). */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> LIFE =
+            COMPONENTS.registerComponentType("life", b -> b
+                    .persistent(Codec.intRange(0, 100000)).networkSynchronized(ByteBufCodecs.VAR_INT));
+
     public static final DeferredRegister<SoundEvent> SOUNDS =
             DeferredRegister.create(Registries.SOUND_EVENT, MODID);
     public static final DeferredRegister<CreativeModeTab> TABS =
@@ -51,10 +65,14 @@ public class FirelightHoverboard {
             TABS.register("main", () -> CreativeModeTab.builder()
                     .title(Component.translatable("itemGroup." + MODID))
                     .icon(() -> HOVERBOARD_ITEM.get().getDefaultInstance())
-                    .displayItems((params, output) -> output.accept(HOVERBOARD_ITEM.get()))
+                    .displayItems((params, output) -> {
+                        output.accept(HOVERBOARD_ITEM.get());   // empty tanks, as crafted
+                        output.accept(HoverboardItem.full());   // full tanks
+                    })
                     .build());
 
     public FirelightHoverboard(IEventBus modEventBus, ModContainer container) {
+        COMPONENTS.register(modEventBus);
         ENTITIES.register(modEventBus);
         ITEMS.register(modEventBus);
         SOUNDS.register(modEventBus);
