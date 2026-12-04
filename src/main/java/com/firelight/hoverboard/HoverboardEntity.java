@@ -4,19 +4,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
-import com.firelight.hoverboard.hex.HexIntegration;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
-import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.syncher.EntityDataAccessor;
-import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
@@ -29,45 +19,37 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
+import java.util.ArrayDeque;
+
 public class HoverboardEntity extends Entity {
     // --- Tuning ---
-    private static final double HOVER_HEIGHT = 1.0;   // blocks above the ground
-    private static final double MIN_HEIGHT = 0.8;    // lowest hover height
-    private static final double MAX_HEIGHT = 10.0;   // highest hover height
-    private static final double RISE_RATE = 0.12;    // blocks per tick of change while a key is held
-    private static final double MAX_SPEED = 0.9;      // blocks per tick (with life essence)
-    private static final double SPUTTER_SPEED = 0.3;  // top speed with no life essence left
-    private static final double LOW_HEIGHT = 0.4;     // where the board settles with no air left
+    private static final double HOVER_HEIGHT = 1.0;   // default blocks above the ground
+    private static final double MIN_HEIGHT = 0.8;     // lowest hover height
+    private static final double MAX_HEIGHT = 10.0;    // highest hover height
+    private static final double RISE_RATE = 0.12;     // blocks per tick of change while a key is held
+    private static final double MAX_SPEED = 0.9;      // blocks per tick
     private static final double ACCEL = 0.06;
     private static final float STANCE_OFFSET = 90.0f; // body turn relative to travel; use -90 for the other foot forward
     private static final double DECK_TOP = 0.25;      // height of the deck surface above the entity origin
     private static final double PLAYER_VEHICLE_ATTACH = 0.6; // vanilla player vehicle attachment height
-
-    // Fuel: air gives lift, life gives thrust (synced so the riding client can react to an empty tank)
-    private static final EntityDataAccessor<Integer> DATA_AIR =
-            SynchedEntityData.defineId(HoverboardEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> DATA_LIFE =
-            SynchedEntityData.defineId(HoverboardEntity.class, EntityDataSerializers.INT);
-    // The board's runes: strengths packed 4 bits each (see HexIntegration), and the exact saved runes for the item
-    private static final EntityDataAccessor<Integer> DATA_RUNES =
-            SynchedEntityData.defineId(HoverboardEntity.class, EntityDataSerializers.INT);
-    private Tag runesTag;
-    // Server-side movement tracking, used to work out how much fuel a ride burns
-    private double sLastX, sLastY, sLastZ, accRise, accSpeed;
+    private static final double CRASH_SPEED = 0.35;   // hitting a wall faster than this makes the crash effects
 
     // Firelight green
     private static final DustParticleOptions GREEN = new DustParticleOptions(new Vector3f(0.45f, 1.0f, 0.2f), 1.1f);
 
-    // Client-only visuals
-    private static final DustParticleOptions STREAK = new DustParticleOptions(new Vector3f(0.5f, 1.0f, 0.25f), 0.7f);
-    private static final DustParticleOptions FLARE = new DustParticleOptions(new Vector3f(0.6f, 1.0f, 0.3f), 2.0f);
+    private static final int TRAIL_POINTS = 40; // about two seconds of light trail
+
+    // Client-only visuals and input
+    /** The light trail: where the tail of the board has been, newest first. Drawn by the renderer. */
+    public final ArrayDeque<Vec3> trail = new ArrayDeque<>();
     public double visualSpeed;                  // client-side speed, used by the engine sound
     public float verticalInput;                 // -1..1, set by client input while riding
     private double targetHeight = HOVER_HEIGHT; // current hover height above the ground
@@ -81,42 +63,14 @@ public class HoverboardEntity extends Entity {
         this.setNoGravity(true); // we do our own vertical motion
     }
 
+    @Override protected void defineSynchedData(SynchedEntityData.Builder builder) {}
+    @Override protected void readAdditionalSaveData(CompoundTag tag) {}
+    @Override protected void addAdditionalSaveData(CompoundTag tag) {}
+
+    /** The trail reaches well beyond the board, so keep drawing the board while any of it could be on screen. */
     @Override
-    protected void defineSynchedData(SynchedEntityData.Builder builder) {
-        builder.define(DATA_AIR, 0);
-        builder.define(DATA_LIFE, 0);
-        builder.define(DATA_RUNES, 0);
-    }
-
-    @Override
-    protected void readAdditionalSaveData(CompoundTag tag) {
-        setFuel(tag.getInt("Air"), tag.getInt("Life"));
-        setRunes(tag.contains("Runes") ? tag.get("Runes") : null);
-    }
-
-    @Override
-    protected void addAdditionalSaveData(CompoundTag tag) {
-        tag.putInt("Air", getAir());
-        tag.putInt("Life", getLife());
-        if (runesTag != null) tag.put("Runes", runesTag);
-    }
-
-    public void setRunes(Tag saved) {
-        this.runesTag = saved;
-        this.entityData.set(DATA_RUNES, saved == null ? 0 : HexIntegration.pack(saved));
-    }
-
-    /** Strength (0-4) of one of the runes, by the constants in {@link HexIntegration}. Works on both sides. */
-    public int rune(int which) {
-        return (this.entityData.get(DATA_RUNES) >> (4 * which)) & 15;
-    }
-
-    public int getAir() { return this.entityData.get(DATA_AIR); }
-    public int getLife() { return this.entityData.get(DATA_LIFE); }
-
-    public void setFuel(int air, int life) {
-        this.entityData.set(DATA_AIR, Mth.clamp(air, 0, HoverboardItem.AIR_CAPACITY));
-        this.entityData.set(DATA_LIFE, Mth.clamp(life, 0, HoverboardItem.LIFE_CAPACITY));
+    public AABB getBoundingBoxForCulling() {
+        return getBoundingBox().inflate(20.0);
     }
 
     @Override public boolean isPickable() { return !isRemoved(); }
@@ -163,10 +117,9 @@ public class HoverboardEntity extends Entity {
     @Override
     protected void removePassenger(Entity passenger) {
         super.removePassenger(passenger);
-        int breath = rune(HexIntegration.BREATH);
-        if (!level().isClientSide && breath > 0) {
-            passenger.getPersistentData().putLong(SoftLanding.UNTIL, level().getGameTime() + 100);
-            passenger.getPersistentData().putFloat(SoftLanding.AMOUNT, HexIntegration.cushion(breath));
+        if (!level().isClientSide) {
+            // A crash that throws you off the board is safe too: three seconds of no wall-impact damage.
+            passenger.getPersistentData().putLong(KineticGuard.SAFE_UNTIL, level().getGameTime() + 60);
         }
         level().playLocalSound(getX(), getY(), getZ(), FirelightHoverboard.HOVER_STOP.get(),
                 SoundSource.NEUTRAL, 0.8f, 1.0f, false);
@@ -195,10 +148,7 @@ public class HoverboardEntity extends Entity {
     @Override
     public boolean hurt(DamageSource source, float amount) {
         if (!level().isClientSide && !isRemoved() && source.getEntity() instanceof Player) {
-            ItemStack drop = new ItemStack(FirelightHoverboard.HOVERBOARD_ITEM.get());
-            HoverboardItem.setFuel(drop, getAir(), getLife());
-            HexIntegration.applyRunes(drop, runesTag);
-            spawnAtLocation(drop);
+            spawnAtLocation(FirelightHoverboard.HOVERBOARD_ITEM.get());
             discard();
             return true;
         }
@@ -218,7 +168,7 @@ public class HoverboardEntity extends Entity {
     public void tick() {
         super.tick();
 
-        if (level().isClientSide) clientEffects(); else serverFuelTick();
+        if (level().isClientSide) clientEffects();
 
         // Only one side simulates: the riding player's client, or the server when nobody rides.
         if (!isControlledByLocalInstance()) return;
@@ -227,13 +177,8 @@ public class HoverboardEntity extends Entity {
         Vec3 vel = getDeltaMovement();
 
         // Rise and descend with the rider's input; settle back to the default height when empty
-        boolean creative = rider instanceof Player p && p.isCreative();
-        boolean lift = creative || getAir() > 0;      // air essence: lift
-        boolean thrust = creative || getLife() > 0;   // life essence: thrust
-        if (rider != null && lift) {
+        if (rider != null) {
             targetHeight = Mth.clamp(targetHeight + verticalInput * RISE_RATE, MIN_HEIGHT, MAX_HEIGHT);
-        } else if (rider != null) {
-            targetHeight += (LOW_HEIGHT - targetHeight) * 0.1; // out of air: sink toward the ground
         } else {
             verticalInput = 0;
             targetHeight += (HOVER_HEIGHT - targetHeight) * 0.05;
@@ -256,88 +201,26 @@ public class HoverboardEntity extends Entity {
             float yaw = getYRot() * Mth.DEG_TO_RAD;
             double fx = -Mth.sin(yaw), fz = Mth.cos(yaw); // forward
             double lx = Mth.cos(yaw), lz = Mth.sin(yaw);  // left
-            // Bellows: a harder pull away from a standstill
-            double accel = ACCEL * (Math.hypot(vx, vz) < 0.25 ? HexIntegration.kickScale(rune(HexIntegration.BELLOWS)) : 1.0);
-            vx += (fx * rider.zza + lx * rider.xxa) * accel;
-            vz += (fz * rider.zza + lz * rider.xxa) * accel;
+            vx += (fx * rider.zza + lx * rider.xxa) * ACCEL;
+            vz += (fz * rider.zza + lz * rider.xxa) * ACCEL;
             double speed = Math.hypot(vx, vz);
-            // Motor: a higher top speed
-            double cap = (thrust ? MAX_SPEED : SPUTTER_SPEED) * HexIntegration.motorScale(rune(HexIntegration.MOTOR));
-            if (speed > cap) {
-                vx *= cap / speed;
-                vz *= cap / speed;
+            if (speed > MAX_SPEED) {
+                vx *= MAX_SPEED / speed;
+                vz *= MAX_SPEED / speed;
             }
         }
 
         setDeltaMovement(vx, vy, vz);
+        double speedBefore = Math.hypot(vx, vz);
         move(MoverType.SELF, getDeltaMovement());
-    }
 
-    /**
-     * Server side: burns fuel while someone rides (air for lift, life for thrust), refills from nearby Essence Jars,
-     * and shows the tanks on the rider's action bar. The riding client moves the board, so the server works out
-     * what a ride cost from how far the board actually moved.
-     */
-    private void serverFuelTick() {
-        double dx = getX() - sLastX, dz = getZ() - sLastZ, dy = getY() - sLastY;
-        sLastX = getX(); sLastY = getY(); sLastZ = getZ();
-        if (tickCount <= 1) return;
-
-        LivingEntity rider = getControllingPassenger();
-        if (rider == null) { accRise = 0; accSpeed = 0; return; }
-
-        accRise += Math.max(0.0, dy);
-        accSpeed = Math.max(accSpeed, Math.hypot(dx, dz));
-        boolean creative = rider instanceof Player p && p.isCreative();
-
-        if (tickCount % 10 == 0) {
-            if (!creative) {
-                int airCost = 1 + (accSpeed > 0.15 ? 1 : 0) + (accRise > 0.3 ? 2 : 0);
-                int lifeCost = (accSpeed > 0.3 ? 1 : 0) + (accSpeed > 0.6 ? 1 : 0);
-                int dam = rune(HexIntegration.DAM); // Dam: a burst may cost no air
-                if (dam > 0 && this.random.nextFloat() < HexIntegration.thrift(dam)) {
-                    airCost = 0;
-                }
-                setFuel(getAir() - airCost, getLife() - lifeCost);
+        // Hitting a wall: the board stops dead and throws sparks, but the rider is never hurt (see KineticGuard).
+        if (horizontalCollision && speedBefore > CRASH_SPEED) {
+            level().playLocalSound(getX(), getY(), getZ(), SoundEvents.SHIELD_BLOCK, SoundSource.NEUTRAL, 0.8f, 0.7f, false);
+            for (int i = 0; i < 8; i++) {
+                level().addParticle(ParticleTypes.CRIT, getX(), getY() + 0.3, getZ(),
+                        (this.random.nextDouble() - 0.5) * 0.5, 0.2, (this.random.nextDouble() - 0.5) * 0.5);
             }
-            accRise = 0;
-            accSpeed = 0;
-
-            // Fireproofing: Fire Resistance while riding
-            int fire = rune(HexIntegration.FIREPROOFING);
-            if (fire > 0) {
-                rider.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, HexIntegration.fireTicks(fire), 0, true, false));
-            }
-
-            // Fly near a jar and the tanks sip from it.
-            if (rider instanceof Player player && level() instanceof ServerLevel server
-                    && (getAir() < HoverboardItem.AIR_CAPACITY || getLife() < HoverboardItem.LIFE_CAPACITY)) {
-                int[] got = HexIntegration.sip(server, blockPosition(), player, position().add(0, 0.3, 0),
-                        HoverboardItem.AIR_CAPACITY - getAir(), HoverboardItem.LIFE_CAPACITY - getLife(), 8);
-                if (got[0] + got[1] > 0) {
-                    setFuel(getAir() + got[0], getLife() + got[1]);
-                }
-            }
-        }
-
-        // Flamethrower: scorch creatures in the wake (never the ground)
-        int flame = rune(HexIntegration.FLAMETHROWER);
-        if (flame > 0 && tickCount % 5 == 0 && Math.hypot(dx, dz) > 0.1 && level() instanceof ServerLevel sl) {
-            double reach = HexIntegration.flameReach(flame);
-            float yaw = getYRot() * Mth.DEG_TO_RAD;
-            double fx = -Mth.sin(yaw), fz = Mth.cos(yaw);
-            Vec3 mid = position().add(-fx * (1.0 + reach / 2), 0.3, -fz * (1.0 + reach / 2));
-            AABB box = new AABB(mid, mid).inflate(Math.abs(fx) * reach / 2 + 0.8, 0.8, Math.abs(fz) * reach / 2 + 0.8);
-            for (LivingEntity victim : level().getEntitiesOfClass(LivingEntity.class, box, t -> t != rider && t.isAlive())) {
-                victim.igniteForTicks(HexIntegration.burnTicks(flame));
-            }
-            sl.sendParticles(ParticleTypes.FLAME, mid.x, mid.y, mid.z, 6, reach / 3, 0.1, reach / 3, 0.02);
-        }
-
-        if (tickCount % 20 == 0 && rider instanceof ServerPlayer sp) {
-            sp.displayClientMessage(Component.translatable("hud.firelight_hoverboard.fuel",
-                    Component.literal(getAir() + "/" + HoverboardItem.AIR_CAPACITY).withColor(HoverboardItem.AIR_COLOR),
-                    Component.literal(getLife() + "/" + HoverboardItem.LIFE_CAPACITY).withColor(HoverboardItem.LIFE_COLOR)), true);
         }
     }
 
@@ -348,7 +231,6 @@ public class HoverboardEntity extends Entity {
         double speed = Math.min(2.0, Math.hypot(getX() - lastX, getZ() - lastZ));
         visualSpeed = speed;
         float yawDelta = Mth.wrapDegrees(getYRot() - lastYaw);
-        double prevX = lastX, prevZ = lastZ;
         lastX = getX(); lastY = getY(); lastZ = getZ(); lastYaw = getYRot();
 
         fanAnglePrev = fanAngle;
@@ -368,18 +250,14 @@ public class HoverboardEntity extends Entity {
         final double rear = 1.0;
         double rx = getX() - fx * rear, rz = getZ() - fz * rear, ry = getY() + 0.2;
 
-        // Long thin light streak from the rear, drawn as a continuous line between ticks
-        if (speed > 0.1) {
-            double sx = prevX - fx * rear, sz = prevZ - fz * rear;
-            int steps = Math.min(16, Math.max(1, (int) (Math.hypot(rx - sx, rz - sz) / 0.12)));
-            for (int i = 0; i < steps; i++) {
-                double t = (i + 1.0) / steps;
-                level().addParticle(STREAK, sx + (rx - sx) * t, ry, sz + (rz - sz) * t, 0, 0, 0);
+        // Light trail: remember where the tail has been while moving, and let it fade away when stopped
+        if (speed > 0.06) {
+            trail.addFirst(new Vec3(rx, ry, rz));
+            while (trail.size() > TRAIL_POINTS) {
+                trail.removeLast();
             }
-            // Bright flare at the tail
-            level().addParticle(FLARE, rx, ry, rz, -fx * 0.05, 0.0, -fz * 0.05);
-        } else if ((tickCount & 3) == 0) {
-            level().addParticle(STREAK, rx, ry, rz, -fx * 0.02, 0.01, -fz * 0.02);
+        } else if (!trail.isEmpty()) {
+            trail.removeLast();
         }
 
         // Green flames licking up around the rider's feet

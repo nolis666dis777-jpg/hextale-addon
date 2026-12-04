@@ -1,21 +1,29 @@
 package com.firelight.hoverboard;
 
-import com.mojang.serialization.Codec;
-import net.minecraft.core.component.DataComponentType;
+import net.minecraft.Util;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.item.ArmorItem;
+import net.minecraft.world.item.ArmorMaterial;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.SwordItem;
+import net.minecraft.world.item.Tiers;
+import net.minecraft.world.item.crafting.Ingredient;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
+
+import java.util.EnumMap;
+import java.util.List;
 
 @Mod(FirelightHoverboard.MODID)
 public class FirelightHoverboard {
@@ -25,17 +33,8 @@ public class FirelightHoverboard {
             DeferredRegister.create(Registries.ENTITY_TYPE, MODID);
     public static final DeferredRegister<Item> ITEMS =
             DeferredRegister.create(Registries.ITEM, MODID);
-    public static final DeferredRegister.DataComponents COMPONENTS =
-            DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, MODID);
-    /** mB of air essence in the board's tanks (lift). */
-    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> AIR =
-            COMPONENTS.registerComponentType("air", b -> b
-                    .persistent(Codec.intRange(0, 100000)).networkSynchronized(ByteBufCodecs.VAR_INT));
-    /** mB of life essence in the board's tanks (thrust). */
-    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> LIFE =
-            COMPONENTS.registerComponentType("life", b -> b
-                    .persistent(Codec.intRange(0, 100000)).networkSynchronized(ByteBufCodecs.VAR_INT));
-
+    public static final DeferredRegister<ArmorMaterial> ARMOR_MATERIALS =
+            DeferredRegister.create(Registries.ARMOR_MATERIAL, MODID);
     public static final DeferredRegister<SoundEvent> SOUNDS =
             DeferredRegister.create(Registries.SOUND_EVENT, MODID);
     public static final DeferredRegister<CreativeModeTab> TABS =
@@ -61,18 +60,42 @@ public class FirelightHoverboard {
     public static final DeferredHolder<Item, HoverboardItem> HOVERBOARD_ITEM =
             ITEMS.register("hoverboard", () -> new HoverboardItem(new Item.Properties().stacksTo(1)));
 
+    /** Ekko's mask: a helmet. The texture for its worn model is textures/models/armor/ekko_mask_layer_1.png. */
+    public static final DeferredHolder<ArmorMaterial, ArmorMaterial> EKKO_MATERIAL =
+            ARMOR_MATERIALS.register("ekko_mask", () -> new ArmorMaterial(
+                    Util.make(new EnumMap<>(ArmorItem.Type.class), map -> {
+                        for (ArmorItem.Type type : ArmorItem.Type.values()) {
+                            map.put(type, type == ArmorItem.Type.HELMET ? 2 : 0);
+                        }
+                    }),
+                    15,
+                    SoundEvents.ARMOR_EQUIP_IRON,
+                    () -> Ingredient.of(Items.GOLD_INGOT),
+                    List.of(new ArmorMaterial.Layer(ResourceLocation.fromNamespaceAndPath(MODID, "ekko_mask"))),
+                    0.0F, 0.0F));
+
+    public static final DeferredHolder<Item, ArmorItem> EKKO_MASK =
+            ITEMS.register("ekko_mask", () -> new ArmorItem(EKKO_MATERIAL, ArmorItem.Type.HELMET,
+                    new Item.Properties().durability(ArmorItem.Type.HELMET.getDurability(15))));
+
+    /** Ekko's batsword: a heavy iron-tier sword. */
+    public static final DeferredHolder<Item, SwordItem> EKKO_BATSWORD =
+            ITEMS.register("ekko_batsword", () -> new SwordItem(Tiers.IRON,
+                    new Item.Properties().attributes(SwordItem.createAttributes(Tiers.IRON, 3, -2.6f))));
+
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> TAB =
             TABS.register("main", () -> CreativeModeTab.builder()
                     .title(Component.translatable("itemGroup." + MODID))
                     .icon(() -> HOVERBOARD_ITEM.get().getDefaultInstance())
                     .displayItems((params, output) -> {
-                        output.accept(HOVERBOARD_ITEM.get());   // empty tanks, as crafted
-                        output.accept(HoverboardItem.full());   // full tanks
+                        output.accept(HOVERBOARD_ITEM.get());
+                        output.accept(EKKO_MASK.get());
+                        output.accept(EKKO_BATSWORD.get());
                     })
                     .build());
 
     public FirelightHoverboard(IEventBus modEventBus, ModContainer container) {
-        COMPONENTS.register(modEventBus);
+        ARMOR_MATERIALS.register(modEventBus);
         ENTITIES.register(modEventBus);
         ITEMS.register(modEventBus);
         SOUNDS.register(modEventBus);

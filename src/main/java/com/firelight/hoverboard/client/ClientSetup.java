@@ -4,7 +4,11 @@ import com.firelight.hoverboard.FirelightHoverboard;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -18,9 +22,21 @@ public class ClientSetup {
     public static final KeyMapping DESCEND = new KeyMapping(
             "key.firelight_hoverboard.descend", InputConstants.KEY_C, "key.categories.firelight_hoverboard");
 
+    private static HoverboardItemRenderer itemRenderer;
+
+    private static BlockEntityWithoutLevelRenderer itemRenderer() {
+        if (itemRenderer == null) {
+            Minecraft mc = Minecraft.getInstance();
+            itemRenderer = new HoverboardItemRenderer(mc.getBlockEntityRenderDispatcher(), mc.getEntityModels());
+        }
+        return itemRenderer;
+    }
+
     @SubscribeEvent
     public static void registerLayers(EntityRenderersEvent.RegisterLayerDefinitions event) {
         event.registerLayerDefinition(HoverboardModel.LAYER, HoverboardModel::createBodyLayer);
+        event.registerLayerDefinition(MaskModel.LAYER, MaskModel::createLayer);
+        event.registerLayerDefinition(BatswordModel.LAYER, BatswordModel::createLayer);
     }
 
     @SubscribeEvent
@@ -35,17 +51,27 @@ public class ClientSetup {
 
     @SubscribeEvent
     public static void registerItemExtensions(RegisterClientExtensionsEvent event) {
-        event.registerItem(new IClientItemExtensions() {
-            private HoverboardItemRenderer renderer;
-
+        // Hoverboard and batsword are drawn from their 3D models.
+        IClientItemExtensions modelItem = new IClientItemExtensions() {
             @Override
             public BlockEntityWithoutLevelRenderer getCustomRenderer() {
-                if (renderer == null) {
-                    Minecraft mc = Minecraft.getInstance();
-                    renderer = new HoverboardItemRenderer(mc.getBlockEntityRenderDispatcher(), mc.getEntityModels());
-                }
-                return renderer;
+                return itemRenderer();
             }
-        }, FirelightHoverboard.HOVERBOARD_ITEM.get());
+        };
+        event.registerItem(modelItem, FirelightHoverboard.HOVERBOARD_ITEM.get(), FirelightHoverboard.EKKO_BATSWORD.get());
+
+        // Ekko's mask is worn with its own head model.
+        event.registerItem(new IClientItemExtensions() {
+            private MaskModel mask;
+
+            @Override
+            public HumanoidModel<?> getHumanoidArmorModel(LivingEntity entity, ItemStack stack,
+                                                          EquipmentSlot slot, HumanoidModel<?> original) {
+                if (mask == null) {
+                    mask = new MaskModel(Minecraft.getInstance().getEntityModels().bakeLayer(MaskModel.LAYER));
+                }
+                return mask;
+            }
+        }, FirelightHoverboard.EKKO_MASK.get());
     }
 }

@@ -4,8 +4,6 @@
   "entity.firelight_hoverboard.hoverboard": "Firelight Hoverboard",
   "key.firelight_hoverboard.descend": "Hoverboard: Descend",
   "key.categories.firelight_hoverboard": "Firelight Hoverboard",
-  "item.firelight_hoverboard.hoverboard.air": "Air: %s / %s",
-  "item.firelight_hoverboard.hoverboard.life": "Life: %s / %s",
-  "item.firelight_hoverboard.hoverboard.hint": "Right-click an Essence Jar, or sneak beside one, to fill the tanks. Air gives lift, life gives thrust. Takes the Skypack's runes at the Hextech Altar.",
-  "hud.firelight_hoverboard.fuel": "Air %s   Life %s"
+  "item.firelight_hoverboard.ekko_mask": "Ekko's Mask",
+  "item.firelight_hoverboard.ekko_batsword": "Ekko's Batsword"
 }

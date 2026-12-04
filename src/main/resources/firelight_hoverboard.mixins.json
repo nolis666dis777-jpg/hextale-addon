@@ -3,9 +3,7 @@
   "minVersion": "0.8",
   "package": "com.firelight.hoverboard.mixin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": [
-    "RuneHolderMixin"
-  ],
+  "mixins": [],
   "client": [
     "HumanoidModelMixin"
   ],
