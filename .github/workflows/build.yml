@@ -22,7 +22,4 @@ jobs:
         with:
           name: firelight-hoverboard-jar
           path: build/libs/*.jar
-      - name: Download HexTale (compile-time dependency)
-        run: |
-          mkdir -p libs
-          curl -fL -o libs/hextale.jar "https://github.com/Pocky-l/HexTale/releases/download/v1.10.1%2B1.21.1/hextale-neoforge-1.21.1-1.10.1.jar"
+     
