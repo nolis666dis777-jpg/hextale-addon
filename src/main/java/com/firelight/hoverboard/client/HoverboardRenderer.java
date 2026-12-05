@@ -65,7 +65,7 @@ public class HoverboardRenderer extends EntityRenderer<HoverboardEntity> {
         points.add(head);
         points.addAll(entity.trail);
 
-        double speedScale = 0.7 + Math.min(1.0, entity.visualSpeed);
+        double speedScale = 0.7 + Math.min(1.4, entity.visualSpeed);
         VertexConsumer vc = buffers.getBuffer(RenderType.lightning());
         Matrix4f m = pose.last().pose();
         int n = points.size();

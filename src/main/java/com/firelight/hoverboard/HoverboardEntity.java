@@ -33,10 +33,18 @@ public class HoverboardEntity extends Entity {
     // --- Tuning ---
     private static final double HOVER_HEIGHT = 1.0;   // default blocks above the ground
     private static final double MIN_HEIGHT = 0.8;     // lowest hover height
-    private static final double MAX_HEIGHT = 10.0;    // highest hover height
-    private static final double RISE_RATE = 0.12;     // blocks per tick of change while a key is held
+    private static final double MAX_HEIGHT = 48.0;    // highest hover height above the ground (also capped by the world's build height)
+    private static final double RISE_RATE = 0.12;     // blocks per tick of climb when you first press the key...
+    private static final double RISE_MAX = 0.5;       // ...building up to this as you keep holding it
+    private static final float RISE_RAMP_TICKS = 30f; // how long that build-up takes
     private static final double MAX_SPEED = 0.9;      // blocks per tick
     private static final double ACCEL = 0.06;
+    private static final double BOOST_SPEED = 1.7;    // top speed while boosting
+    private static final double BOOST_ACCEL = 2.2;    // how much harder it pushes while boosting
+    private static final float BOOST_MAX = 100f;      // size of the boost meter
+    private static final float BOOST_DRAIN = 1.2f;    // per tick while boosting (about 4 seconds from full)
+    private static final float BOOST_REGEN = 0.45f;   // per tick otherwise (about 8 seconds to refill)
+    private static final float BOOST_MIN = 15f;       // meter needed to start a boost
     private static final float STANCE_OFFSET = 90.0f; // body turn relative to travel; use -90 for the other foot forward
     private static final double DECK_TOP = 0.25;      // height of the deck surface above the entity origin
     private static final double PLAYER_VEHICLE_ATTACH = 0.6; // vanilla player vehicle attachment height
@@ -52,6 +60,10 @@ public class HoverboardEntity extends Entity {
     public final ArrayDeque<Vec3> trail = new ArrayDeque<>();
     public double visualSpeed;                  // client-side speed, used by the engine sound
     public float verticalInput;                 // -1..1, set by client input while riding
+    public boolean boostInput;                  // sprint key held, set by client input while riding
+    public boolean boosting;                    // boost is on (riding client)
+    public float boostEnergy = BOOST_MAX;       // boost meter (riding client)
+    private float riseHold;                     // how long the rise/descend key has been held
     private double targetHeight = HOVER_HEIGHT; // current hover height above the ground
     public float fanAngle, fanAnglePrev;
     public float bank, bankPrev, pitch, pitchPrev; // degrees, used by the renderer
@@ -176,19 +188,41 @@ public class HoverboardEntity extends Entity {
         LivingEntity rider = getControllingPassenger();
         Vec3 vel = getDeltaMovement();
 
-        // Rise and descend with the rider's input; settle back to the default height when empty
+        double ground = groundY();
+
+        // Rise and descend with the rider's input (the longer you hold it, the faster you climb);
+        // settle back to the default height when nobody is riding
         if (rider != null) {
-            targetHeight = Mth.clamp(targetHeight + verticalInput * RISE_RATE, MIN_HEIGHT, MAX_HEIGHT);
+            riseHold = verticalInput != 0 ? Math.min(RISE_RAMP_TICKS, riseHold + 1) : 0;
+            double rate = RISE_RATE + (RISE_MAX - RISE_RATE) * (riseHold / RISE_RAMP_TICKS);
+            double ceiling = Double.isNaN(ground) ? MAX_HEIGHT
+                    : Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, level().getMaxBuildHeight() - 2.0 - ground));
+            targetHeight = Mth.clamp(targetHeight + verticalInput * rate, MIN_HEIGHT, ceiling);
         } else {
+            riseHold = 0;
             verticalInput = 0;
             targetHeight += (HOVER_HEIGHT - targetHeight) * 0.05;
         }
 
+        // Boost: hold sprint to burn the boost meter for a burst of speed; it refills while you aren't boosting
+        boolean creative = rider instanceof Player p && p.isCreative();
+        if (rider != null && boostInput && (boosting || boostEnergy >= BOOST_MIN)) {
+            if (!boosting) {
+                level().playLocalSound(getX(), getY(), getZ(), SoundEvents.FIREWORK_ROCKET_LAUNCH,
+                        SoundSource.NEUTRAL, 0.7f, 1.4f, false);
+            }
+            boosting = true;
+            if (!creative) boostEnergy = Math.max(0.0f, boostEnergy - BOOST_DRAIN);
+            if (boostEnergy <= 0.0f) boosting = false;
+        } else {
+            boosting = false;
+            boostEnergy = Math.min(BOOST_MAX, boostEnergy + BOOST_REGEN);
+        }
+
         // Vertical: damped spring toward ground + targetHeight
-        double ground = groundY();
         double vy;
         if (Double.isNaN(ground)) {
-            vy = vel.y - 0.04; // nothing below: fall
+            vy = rider != null ? vel.y * 0.9 : vel.y - 0.04; // nothing below: hold height while ridden, fall when empty
         } else {
             double error = (ground + targetHeight) - getY();
             vy = vel.y * 0.75 + error * 0.12;
@@ -201,12 +235,17 @@ public class HoverboardEntity extends Entity {
             float yaw = getYRot() * Mth.DEG_TO_RAD;
             double fx = -Mth.sin(yaw), fz = Mth.cos(yaw); // forward
             double lx = Mth.cos(yaw), lz = Mth.sin(yaw);  // left
-            vx += (fx * rider.zza + lx * rider.xxa) * ACCEL;
-            vz += (fz * rider.zza + lz * rider.xxa) * ACCEL;
+            double forward = boosting ? Math.max(rider.zza, 1.0f) : rider.zza; // a boost always pushes you forward
+            double accel = ACCEL * (boosting ? BOOST_ACCEL : 1.0);
+            vx += (fx * forward + lx * rider.xxa) * accel;
+            vz += (fz * forward + lz * rider.xxa) * accel;
             double speed = Math.hypot(vx, vz);
-            if (speed > MAX_SPEED) {
-                vx *= MAX_SPEED / speed;
-                vz *= MAX_SPEED / speed;
+            double cap = boosting ? BOOST_SPEED : MAX_SPEED;
+            if (speed > cap) {
+                // coming off a boost, bleed the extra speed off gradually instead of stopping dead
+                double target = boosting ? cap : Math.max(cap, speed * 0.96);
+                vx *= target / speed;
+                vz *= target / speed;
             }
         }
 
@@ -282,6 +321,15 @@ public class HoverboardEntity extends Entity {
         if (speed > 0.45 && r.nextInt(2) == 0) {
             level().addParticle(ParticleTypes.ELECTRIC_SPARK, rx, ry, rz,
                     -fx * 0.2 + (r.nextDouble() - 0.5) * 0.2, 0.05, -fz * 0.2 + (r.nextDouble() - 0.5) * 0.2);
+        }
+
+        // Boosting: a fiery burst of green at the tail
+        if (speed > 1.05) {
+            for (int i = 0; i < 3; i++) {
+                level().addParticle(GREEN,
+                        rx + (r.nextDouble() - 0.5) * 0.3, ry + (r.nextDouble() - 0.5) * 0.2, rz + (r.nextDouble() - 0.5) * 0.3,
+                        -fx * 0.3 + (r.nextDouble() - 0.5) * 0.15, 0.02, -fz * 0.3 + (r.nextDouble() - 0.5) * 0.15);
+            }
         }
 
         // Dust (or spray over water) kicked up from the ground below

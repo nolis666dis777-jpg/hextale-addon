@@ -36,7 +36,7 @@ public class HoverboardSoundInstance extends AbstractTickableSoundInstance {
         this.z = board.getZ();
 
         boolean ridden = !board.getPassengers().isEmpty();
-        float speed = (float) Math.min(1.0, board.visualSpeed);
+        float speed = (float) Math.min(1.8, board.visualSpeed);
         float targetVolume = ridden ? RIDE_VOLUME + speed * 0.35f : IDLE_VOLUME;
         float targetPitch = ridden ? RIDE_PITCH + speed * 0.45f : IDLE_PITCH;
         this.volume += (targetVolume - this.volume) * 0.12f; // smooth changes, no sudden jumps

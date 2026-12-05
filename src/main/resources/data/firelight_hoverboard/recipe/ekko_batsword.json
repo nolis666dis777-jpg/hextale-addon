@@ -2,16 +2,16 @@
   "type": "minecraft:crafting_shaped",
   "category": "equipment",
   "pattern": [
-    "IGI",
-    "IGI",
+    "PIP",
+    "PIP",
     " S "
   ],
   "key": {
+    "P": {
+      "item": "minecraft:prismarine_crystals"
+    },
     "I": {
       "item": "minecraft:iron_ingot"
-    },
-    "G": {
-      "item": "minecraft:glowstone"
     },
     "S": {
       "item": "minecraft:stick"
