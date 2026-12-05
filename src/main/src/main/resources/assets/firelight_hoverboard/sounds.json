@@ -1,0 +1,11 @@
+{
+  "hoverboard.start": {
+    "sounds": [ { "name": "firelight_hoverboard:hoverboard_start" } ]
+  },
+  "hoverboard.loop": {
+    "sounds": [ { "name": "firelight_hoverboard:hoverboard_loop" } ]
+  },
+  "hoverboard.stop": {
+    "sounds": [ { "name": "firelight_hoverboard:hoverboard_stop" } ]
+  }
+}
