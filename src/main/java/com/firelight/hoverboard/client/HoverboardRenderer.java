@@ -59,7 +59,7 @@ public class HoverboardRenderer extends EntityRenderer<HoverboardEntity> {
         }
         Vec3 origin = entity.getPosition(partialTick);
         float yaw = Mth.lerp(partialTick, entity.yRotO, entity.getYRot()) * Mth.DEG_TO_RAD;
-        Vec3 head = origin.add(Mth.sin(yaw) * 1.0, 0.2, -Mth.cos(yaw) * 1.0); // the tail of the board
+        Vec3 head = origin.add(Mth.sin(yaw) * 1.2, 0.2, -Mth.cos(yaw) * 1.2); // the tail of the board
 
         List<Vec3> points = new ArrayList<>(entity.trail.size() + 1);
         points.add(head);

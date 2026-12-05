@@ -62,8 +62,8 @@ public class HoverboardItemRenderer extends BlockEntityWithoutLevelRenderer {
         pose.pushPose();
         pose.translate(0.5, 0.5, 0.5);
         pose.mulPose(Axis.ZP.rotationDegrees(-45.0f)); // blade on the diagonal, like a flat handheld item, so the vanilla hand transforms fit it
-        pose.scale(-0.45f, -0.45f, 0.45f);     // flip (models are drawn upside down) and fit to about a block
-        pose.translate(0.0, 9.5 / 16.0, 0.0);  // centre the blade-to-pommel length in the cell
+        pose.scale(-0.5f, -0.5f, 0.5f);     // flip (models are drawn upside down) and fit to about a block
+        pose.translate(0.0, 10.0 / 16.0, 0.0);  // centre the blade-to-pommel length in the cell
         VertexConsumer vc = buffers.getBuffer(sword.renderType(BatswordModel.TEXTURE));
         sword.renderToBuffer(pose, vc, light, overlay, -1);
         pose.popPose();

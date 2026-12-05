@@ -247,7 +247,7 @@ public class HoverboardEntity extends Entity {
         float yaw = getYRot() * Mth.DEG_TO_RAD;
         double fx = -Mth.sin(yaw), fz = Mth.cos(yaw); // forward
         var r = this.random;
-        final double rear = 1.0;
+        final double rear = 1.2;
         double rx = getX() - fx * rear, rz = getZ() - fz * rear, ry = getY() + 0.2;
 
         // Light trail: remember where the tail has been while moving, and let it fade away when stopped
