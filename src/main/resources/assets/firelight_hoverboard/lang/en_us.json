@@ -5,5 +5,11 @@
   "key.firelight_hoverboard.descend": "Hoverboard: Descend",
   "key.categories.firelight_hoverboard": "Firelight Hoverboard",
   "item.firelight_hoverboard.ekko_mask": "Ekko's Mask",
-  "item.firelight_hoverboard.ekko_batsword": "Ekko's Batsword"
+  "item.firelight_hoverboard.ekko_batsword": "Ekko's Batsword",
+  "item.firelight_hoverboard.zapper": "Jinx's Zapper",
+  "item.firelight_hoverboard.zapper_cell": "Zapper Cell",
+  "entity.firelight_hoverboard.zapper_bolt": "Zapper Bolt",
+  "key.firelight_hoverboard.reload": "Zapper: Reload",
+  "item.firelight_hoverboard.zapper.ammo": "Cells loaded: %s / %s",
+  "item.firelight_hoverboard.zapper.hint": "Hold right-click to fire. R reloads from Zapper Cells."
 }

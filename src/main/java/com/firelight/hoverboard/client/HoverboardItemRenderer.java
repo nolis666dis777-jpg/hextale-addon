@@ -18,6 +18,7 @@ public class HoverboardItemRenderer extends BlockEntityWithoutLevelRenderer {
     private final EntityModelSet modelSet;
     private HoverboardModel board;
     private BatswordModel sword;
+    private ZapperModel zapper;
 
     public HoverboardItemRenderer(BlockEntityRenderDispatcher dispatcher, EntityModelSet modelSet) {
         super(dispatcher, modelSet);
@@ -28,12 +29,15 @@ public class HoverboardItemRenderer extends BlockEntityWithoutLevelRenderer {
     public void onResourceManagerReload(ResourceManager resourceManager) {
         this.board = null; // re-bake after resource reloads
         this.sword = null;
+        this.zapper = null;
     }
 
     @Override
     public void renderByItem(ItemStack stack, ItemDisplayContext context, PoseStack pose,
                              MultiBufferSource buffers, int light, int overlay) {
-        if (stack.is(FirelightHoverboard.EKKO_BATSWORD.get())) {
+        if (stack.is(FirelightHoverboard.ZAPPER.get())) {
+            renderZapper(pose, buffers, light, overlay);
+        } else if (stack.is(FirelightHoverboard.EKKO_BATSWORD.get())) {
             renderSword(pose, buffers, light, overlay);
         } else {
             renderBoard(pose, buffers, light, overlay);
@@ -52,6 +56,20 @@ public class HoverboardItemRenderer extends BlockEntityWithoutLevelRenderer {
         pose.scale(-0.5f, -0.5f, 0.5f);               // flip (entity models are upside down) and shrink to about 1 block
         VertexConsumer vc = buffers.getBuffer(board.renderType(HoverboardRenderer.TEXTURE));
         board.renderToBuffer(pose, vc, light, overlay, -1);
+        pose.popPose();
+    }
+
+    private void renderZapper(PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+        if (zapper == null) {
+            zapper = new ZapperModel(modelSet.bakeLayer(ZapperModel.LAYER));
+        }
+        pose.pushPose();
+        pose.translate(0.5, 0.5, 0.5);
+        pose.mulPose(Axis.ZP.rotationDegrees(45.0f)); // barrel up and to the right, like a crossbow sprite, so the hand transforms fit
+        pose.scale(-0.45f, -0.45f, 0.45f);            // flip (models are drawn upside down) and fit to about a block
+        pose.translate(12.0 / 16.0, -5.0 / 16.0, 0.0); // centre the gun in the cell
+        VertexConsumer vc = buffers.getBuffer(zapper.renderType(ZapperModel.TEXTURE));
+        zapper.renderToBuffer(pose, vc, light, overlay, -1);
         pose.popPose();
     }
 

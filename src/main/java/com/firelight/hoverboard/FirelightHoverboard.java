@@ -1,8 +1,11 @@
 package com.firelight.hoverboard;
 
+import com.mojang.serialization.Codec;
 import net.minecraft.Util;
+import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -33,6 +36,13 @@ public class FirelightHoverboard {
             DeferredRegister.create(Registries.ENTITY_TYPE, MODID);
     public static final DeferredRegister<Item> ITEMS =
             DeferredRegister.create(Registries.ITEM, MODID);
+    public static final DeferredRegister<DataComponentType<?>> COMPONENTS =
+            DeferredRegister.create(Registries.DATA_COMPONENT_TYPE, MODID);
+    /** Shots loaded in the zapper. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> AMMO =
+            COMPONENTS.register("ammo", () -> DataComponentType.<Integer>builder()
+                    .persistent(Codec.INT).networkSynchronized(ByteBufCodecs.VAR_INT).build());
+
     public static final DeferredRegister<ArmorMaterial> ARMOR_MATERIALS =
             DeferredRegister.create(Registries.ARMOR_MATERIAL, MODID);
     public static final DeferredRegister<SoundEvent> SOUNDS =
@@ -40,6 +50,7 @@ public class FirelightHoverboard {
     public static final DeferredRegister<CreativeModeTab> TABS =
             DeferredRegister.create(Registries.CREATIVE_MODE_TAB, MODID);
 
+    public static final DeferredHolder<SoundEvent, SoundEvent> ZAPPER_SHOT = registerSound("zapper.shot");
     public static final DeferredHolder<SoundEvent, SoundEvent> HOVER_START = registerSound("hoverboard.start");
     public static final DeferredHolder<SoundEvent, SoundEvent> HOVER_LOOP = registerSound("hoverboard.loop");
     public static final DeferredHolder<SoundEvent, SoundEvent> HOVER_STOP = registerSound("hoverboard.stop");
@@ -56,6 +67,20 @@ public class FirelightHoverboard {
                             .clientTrackingRange(8)
                             .updateInterval(1)
                             .build("hoverboard"));
+
+    /** The bolt the zapper fires. */
+    public static final DeferredHolder<EntityType<?>, EntityType<ZapperBolt>> ZAPPER_BOLT =
+            ENTITIES.register("zapper_bolt", () ->
+                    EntityType.Builder.<ZapperBolt>of(ZapperBolt::new, MobCategory.MISC)
+                            .sized(0.25f, 0.25f)
+                            .clientTrackingRange(8)
+                            .updateInterval(1)
+                            .build("zapper_bolt"));
+
+    public static final DeferredHolder<Item, ZapperItem> ZAPPER =
+            ITEMS.register("zapper", () -> new ZapperItem(new Item.Properties().stacksTo(1)));
+    public static final DeferredHolder<Item, Item> ZAPPER_CELL =
+            ITEMS.register("zapper_cell", () -> new Item(new Item.Properties()));
 
     public static final DeferredHolder<Item, HoverboardItem> HOVERBOARD_ITEM =
             ITEMS.register("hoverboard", () -> new HoverboardItem(new Item.Properties().stacksTo(1)));
@@ -91,10 +116,14 @@ public class FirelightHoverboard {
                         output.accept(HOVERBOARD_ITEM.get());
                         output.accept(EKKO_MASK.get());
                         output.accept(EKKO_BATSWORD.get());
+                        output.accept(ZAPPER.get());
+                        output.accept(ZapperItem.full());
+                        output.accept(ZAPPER_CELL.get());
                     })
                     .build());
 
     public FirelightHoverboard(IEventBus modEventBus, ModContainer container) {
+        COMPONENTS.register(modEventBus);
         ARMOR_MATERIALS.register(modEventBus);
         ENTITIES.register(modEventBus);
         ITEMS.register(modEventBus);
