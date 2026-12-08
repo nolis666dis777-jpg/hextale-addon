@@ -10,6 +10,7 @@ import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 
@@ -36,7 +37,7 @@ public class HoverboardItemRenderer extends BlockEntityWithoutLevelRenderer {
     public void renderByItem(ItemStack stack, ItemDisplayContext context, PoseStack pose,
                              MultiBufferSource buffers, int light, int overlay) {
         if (stack.is(FirelightHoverboard.ZAPPER.get())) {
-            renderZapper(pose, buffers, light, overlay);
+            renderZapper(context, pose, buffers, light, overlay);
         } else if (stack.is(FirelightHoverboard.EKKO_BATSWORD.get())) {
             renderSword(pose, buffers, light, overlay);
         } else {
@@ -59,12 +60,20 @@ public class HoverboardItemRenderer extends BlockEntityWithoutLevelRenderer {
         pose.popPose();
     }
 
-    private void renderZapper(PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+    private void renderZapper(ItemDisplayContext context, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
         if (zapper == null) {
             zapper = new ZapperModel(modelSet.bakeLayer(ZapperModel.LAYER));
         }
         pose.pushPose();
         pose.translate(0.5, 0.5, 0.5);
+        float[] hold = ZapperPose.forContext(context);
+        if (hold != null) { // in a hand: the live-tunable pose (mirrored for the left hand, as vanilla does)
+            boolean left = ZapperPose.isLeft(context);
+            pose.translate((left ? -hold[3] : hold[3]) / 16.0f, hold[4] / 16.0f, hold[5] / 16.0f);
+            pose.mulPose(new org.joml.Quaternionf().rotationXYZ(
+                    hold[0] * Mth.DEG_TO_RAD, (left ? -hold[1] : hold[1]) * Mth.DEG_TO_RAD, (left ? -hold[2] : hold[2]) * Mth.DEG_TO_RAD));
+            pose.scale(hold[6], hold[6], hold[6]);
+        }
         pose.mulPose(Axis.ZP.rotationDegrees(45.0f)); // barrel up and to the right, like a crossbow sprite, so the hand transforms fit
         pose.scale(-0.45f, -0.45f, 0.45f);            // flip (models are drawn upside down) and fit to about a block
         pose.translate(12.0 / 16.0, -5.0 / 16.0, 0.0); // centre the gun in the cell

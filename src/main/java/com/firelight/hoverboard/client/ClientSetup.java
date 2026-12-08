@@ -75,16 +75,11 @@ public class ClientSetup {
         };
         event.registerItem(modelItem, FirelightHoverboard.HOVERBOARD_ITEM.get(), FirelightHoverboard.EKKO_BATSWORD.get());
 
-        // The zapper: its 3D model, drawn held out in front like a crossbow (an aiming pose for the arms)
+        // The zapper: its 3D model, held one-handed and aimed forward (the arm pose is in HumanoidModelMixin)
         event.registerItem(new IClientItemExtensions() {
             @Override
             public BlockEntityWithoutLevelRenderer getCustomRenderer() {
                 return itemRenderer();
-            }
-
-            @Override
-            public HumanoidModel.ArmPose getArmPose(LivingEntity entity, InteractionHand hand, ItemStack stack) {
-                return HumanoidModel.ArmPose.CROSSBOW_HOLD;
             }
         }, FirelightHoverboard.ZAPPER.get());
 

@@ -1,10 +1,13 @@
 package com.firelight.hoverboard.mixin;
 
 import com.firelight.hoverboard.HoverboardEntity;
+import com.firelight.hoverboard.ZapperItem;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -20,7 +23,10 @@ public abstract class HumanoidModelMixin {
     private void firelight$surfPose(LivingEntity entity, float limbSwing, float limbSwingAmount,
                                     float ageInTicks, float netHeadYaw, float headPitch,
                                     CallbackInfo ci) {
-        if (!(entity.getVehicle() instanceof HoverboardEntity board)) return;
+        if (!(entity.getVehicle() instanceof HoverboardEntity board)) {
+            firelight$aimZapper(entity, (HumanoidModel<?>) (Object) this);
+            return;
+        }
 
         HumanoidModel<?> m = (HumanoidModel<?>) (Object) this;
         float speed = (float) Math.min(1.0, board.visualSpeed);
@@ -47,6 +53,26 @@ public abstract class HumanoidModelMixin {
         float sway = Mth.sin(ageInTicks * 0.12f) * 0.05f; // gentle balance sway so it isn't rigid
         firelight$applyArm(m.rightArm, m.rightArmPose, -0.25f, 0.8f + sway, k);
         firelight$applyArm(m.leftArm, m.leftArmPose, -0.10f, -0.55f - sway, k);
+    }
+
+    /** Holding a zapper: that arm points straight out where the head looks, like holding up a pistol. */
+    private static void firelight$aimZapper(LivingEntity entity, HumanoidModel<?> m) {
+        boolean mainIsRight = entity.getMainArm() == HumanoidArm.RIGHT;
+        ItemStack main = entity.getMainHandItem();
+        ModelPart arm = null;
+        boolean right = false;
+        if (main.getItem() instanceof ZapperItem) {
+            right = mainIsRight;
+        } else if (entity.getOffhandItem().getItem() instanceof ZapperItem) {
+            right = !mainIsRight;
+        } else {
+            return;
+        }
+        arm = right ? m.rightArm : m.leftArm;
+        float kick = m.attackTime > 0.0f ? Mth.sin(m.attackTime * Mth.PI) * 0.45f : 0.0f; // the arm jumps on each shot
+        arm.xRot = -1.5707964f + m.head.xRot - kick;
+        arm.yRot = (right ? -0.1f : 0.1f) + m.head.yRot;
+        arm.zRot = 0.0f;
     }
 
     private static void firelight$applyArm(ModelPart arm, HumanoidModel.ArmPose pose, float x, float z, float k) {
