@@ -75,8 +75,8 @@ public class HoverboardItemRenderer extends BlockEntityWithoutLevelRenderer {
             pose.scale(hold[6], hold[6], hold[6]);
         }
         pose.mulPose(Axis.ZP.rotationDegrees(45.0f)); // barrel up and to the right, like a crossbow sprite, so the hand transforms fit
-        pose.scale(-0.45f, -0.45f, 0.45f);            // flip (models are drawn upside down) and fit to about a block
-        pose.translate(12.0 / 16.0, -5.0 / 16.0, 0.0); // centre the gun in the cell
+        pose.scale(-0.40f, -0.40f, 0.40f);            // flip (models are drawn upside down) and fit to a bit under a block
+        pose.translate(9.1 / 16.0, -4.7 / 16.0, 0.0);  // centre the gun in the cell
         VertexConsumer vc = buffers.getBuffer(zapper.renderType(ZapperModel.TEXTURE));
         zapper.renderToBuffer(pose, vc, light, overlay, -1);
         pose.popPose();

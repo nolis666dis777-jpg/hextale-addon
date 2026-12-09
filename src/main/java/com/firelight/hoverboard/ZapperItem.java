@@ -116,10 +116,20 @@ public class ZapperItem extends Item {
         bolt.shoot(aim.x, aim.y, aim.z, VELOCITY, INACCURACY);
         level.addFreshEntity(bolt);
 
-        // pink smoke out of the muzzle, with a few teal flecks and sparks
-        level.sendParticles(ZapperFx.PINK_SMOKE, muzzle.x, muzzle.y, muzzle.z, 16, 0.10, 0.10, 0.10, 0.03);
-        level.sendParticles(ZapperFx.TEAL_FLECK, muzzle.x, muzzle.y, muzzle.z, 5, 0.10, 0.10, 0.10, 0.05);
-        level.sendParticles(ParticleTypes.ELECTRIC_SPARK, muzzle.x, muzzle.y, muzzle.z, 4, 0.08, 0.08, 0.08, 0.2);
+        // muzzle flash: a jet of pink smoke and bright sparks shooting out along the shot, a puff that hangs at the
+        // muzzle, and a little blown back toward the shooter
+        var rnd = player.getRandom();
+        for (int i = 0; i < 7; i++) {
+            Vec3 jet = aim.add((rnd.nextDouble() - 0.5) * 0.14, (rnd.nextDouble() - 0.5) * 0.14, (rnd.nextDouble() - 0.5) * 0.14);
+            level.sendParticles(ZapperFx.PINK_SMOKE, muzzle.x, muzzle.y, muzzle.z, 0, jet.x, jet.y, jet.z, 0.22);
+        }
+        for (int i = 0; i < 6; i++) {
+            Vec3 jet = aim.add((rnd.nextDouble() - 0.5) * 0.10, (rnd.nextDouble() - 0.5) * 0.10, (rnd.nextDouble() - 0.5) * 0.10);
+            level.sendParticles(ParticleTypes.END_ROD, muzzle.x, muzzle.y, muzzle.z, 0, jet.x, jet.y, jet.z, 0.4);
+        }
+        level.sendParticles(ParticleTypes.ELECTRIC_SPARK, muzzle.x, muzzle.y, muzzle.z, 5, 0.06, 0.06, 0.06, 0.3);
+        level.sendParticles(ZapperFx.PINK_SMOKE, muzzle.x, muzzle.y, muzzle.z, 5, 0.05, 0.05, 0.05, 0.01);
+        level.sendParticles(ZapperFx.TEAL_FLECK, muzzle.x, muzzle.y, muzzle.z, 4, 0.08, 0.08, 0.08, 0.06);
 
         level.playSound(null, player.getX(), player.getY(), player.getZ(), FirelightHoverboard.ZAPPER_SHOT.get(),
                 SoundSource.PLAYERS, 1.0f, 0.95f + player.getRandom().nextFloat() * 0.1f);

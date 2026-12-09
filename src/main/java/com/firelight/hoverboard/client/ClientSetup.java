@@ -6,7 +6,6 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
-import net.minecraft.client.renderer.entity.NoopRenderer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -49,7 +48,7 @@ public class ClientSetup {
     @SubscribeEvent
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(FirelightHoverboard.HOVERBOARD.get(), HoverboardRenderer::new);
-        event.registerEntityRenderer(FirelightHoverboard.ZAPPER_BOLT.get(), NoopRenderer::new); // the bolt is just particles
+        event.registerEntityRenderer(FirelightHoverboard.ZAPPER_BOLT.get(), ZapperBoltRenderer::new); // the bolt is drawn as a tracer line
     }
 
     @SubscribeEvent

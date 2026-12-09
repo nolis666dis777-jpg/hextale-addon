@@ -10,6 +10,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.ThrowableProjectile;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 
@@ -31,16 +32,21 @@ public class ZapperBolt extends ThrowableProjectile {
         return 0.004; // nearly flat
     }
 
+    /** The tracer reaches a few blocks behind the bolt, so keep it drawn while any of it could be on screen. */
+    @Override
+    public AABB getBoundingBoxForCulling() {
+        return getBoundingBox().inflate(3.5);
+    }
+
     @Override
     public void tick() {
         super.tick();
         if (level().isClientSide) {
-            for (int i = 0; i < 2; i++) {
-                level().addParticle(ZapperFx.PINK_TRAIL,
-                        getX() + (random.nextDouble() - 0.5) * 0.06, getY() + (random.nextDouble() - 0.5) * 0.06,
-                        getZ() + (random.nextDouble() - 0.5) * 0.06, 0, 0.004, 0);
+            // the tracer line is drawn by the renderer; a thin wisp of pink smoke lingers where it passed
+            if (tickCount % 2 == 0) {
+                level().addParticle(ZapperFx.PINK_TRAIL, getX(), getY(), getZ(), 0, 0.004, 0);
             }
-            if (random.nextInt(3) == 0) {
+            if (random.nextInt(4) == 0) {
                 level().addParticle(ZapperFx.TEAL_FLECK, getX(), getY(), getZ(), 0, 0.01, 0);
             }
         } else if (tickCount > 80) {
